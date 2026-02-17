@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Synapse Lynk Kariyer — CRM</title>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
@@ -645,18 +645,35 @@ function initFirebase() {
   const raw = document.getElementById('firebase-config-input').value.trim();
   const errEl = document.getElementById('setup-error');
   errEl.style.display = 'none';
-  
-  let config;
-  try {
-    config = JSON.parse(raw);
-  } catch(e) {
-    errEl.textContent = '❌ Geçersiz JSON formatı. Lütfen kontrol edin.';
+
+  if (typeof firebase === 'undefined') {
+    errEl.textContent = '❌ Firebase kütüphanesi yüklenmedi. Sayfayı yenileyin ve bekleyin.';
     errEl.style.display = 'block';
     return;
   }
 
+  let config;
+  // Try JSON parse first, then auto-fix JS object format
+  try {
+    config = JSON.parse(raw);
+  } catch(e) {
+    try {
+      const fixed = raw
+        .replace(/^[\s\S]*?{/, '{')
+        .replace(/}[\s\S]*$/, '}')
+        .replace(/([{,]\s*)(\w+)(\s*:)/g, '$1"$2"$3')
+        .replace(/'/g, '"')
+        .replace(/,\s*}/, '}');
+      config = JSON.parse(fixed);
+    } catch(e2) {
+      errEl.textContent = '❌ Format hatası. Süslü parantez içindeki kısmı yapıştırın.';
+      errEl.style.display = 'block';
+      return;
+    }
+  }
+
   if (!config.projectId) {
-    errEl.textContent = '❌ projectId eksik.';
+    errEl.textContent = '❌ projectId bulunamadı.';
     errEl.style.display = 'block';
     return;
   }
@@ -664,11 +681,10 @@ function initFirebase() {
   document.getElementById('setup-loading').style.display = 'block';
   
   try {
-    if (!firebase.apps.length) {
-      firebase.initializeApp(config);
-    }
+    firebase.apps.forEach(app => app.delete().catch(()=>{}));
+    firebase.initializeApp(config);
     db = firebase.firestore();
-    localStorage.setItem('sl_firebase_config', raw);
+    localStorage.setItem('sl_firebase_config', JSON.stringify(config));
     loadContacts();
   } catch(e) {
     errEl.textContent = '❌ Bağlantı hatası: ' + e.message;
